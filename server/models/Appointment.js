@@ -48,12 +48,12 @@ const appointmentSchema = new mongoose.Schema(
         values: ['in-person', 'video'],
         message: 'Visit type must be in-person or video',
       },
+      default: 'in-person',
     },
     fee: {
       type: Number,
       required: [true, 'Fee is required'],
       min: [0, 'Fee cannot be negative'],
-      max: [10000, 'Fee cannot exceed ₹10000'],
     },
     status: {
       type: String,
@@ -75,6 +75,9 @@ appointmentSchema.index(
     partialFilterExpression: { status: { $ne: 'cancelled' } },
   }
 );
+
+// Speed up patient appointment history sorted newest first
+appointmentSchema.index({ patientId: 1, date: -1 });
 
 module.exports = mongoose.model('Appointment', appointmentSchema);
 module.exports.ALLOWED_TIME_SLOTS = ALLOWED_TIME_SLOTS;

@@ -58,7 +58,7 @@ function validateAppointment(req, res, next) {
     });
   }
 
-  if (!visitType || !ALLOWED_VISIT_TYPES.includes(visitType)) {
+  if (visitType !== undefined && !ALLOWED_VISIT_TYPES.includes(visitType)) {
     return res.status(400).json({
       success: false,
       message: 'Invalid visitType. Allowed values: in-person, video.',

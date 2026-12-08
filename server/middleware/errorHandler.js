@@ -7,10 +7,11 @@ function notFoundHandler(req, res) {
 
 function errorHandler(err, req, res, _next) {
   if (err.name === 'ValidationError') {
-    const firstMsg = Object.values(err.errors || {})[0]?.message || err.message;
+    const messages = Object.values(err.errors || {}).map((e) => e.message);
     return res.status(400).json({
       success: false,
-      message: firstMsg,
+      message: messages.join('; ') || 'Validation failed.',
+      errors: messages,
     });
   }
 

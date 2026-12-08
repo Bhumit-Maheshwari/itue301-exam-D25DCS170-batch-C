@@ -24,6 +24,12 @@ const SEED_DOCTORS = [
     consultationFee: 650,
     isAvailable: true,
   },
+  {
+    name: 'Dr. Vikram Desai',
+    specialization: 'Orthopedic Surgeon',
+    consultationFee: 800,
+    isAvailable: false,
+  },
 ];
 
 async function seed() {
