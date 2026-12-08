@@ -110,3 +110,25 @@ Measured using `npm run build` (`vite build`) in `client/`:
 
 - The API exposes resource-oriented endpoints (`/api/v1/auth/*`, `/api/v1/doctors`, `/api/v1/appointments/*`) and uses distinct HTTP verbs (`GET`, `POST`, `PATCH`) with appropriate HTTP status codes (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`) rather than tunneling actions through a single endpoint.
 - It stops at Level 2 (rather than Level 3) because JSON responses return structured resource data without HATEOAS `_links` hypermedia navigation controls.
+
+---
+
+## Task 5: Caching, Event-Driven Processing & Scaling Analysis
+
+### 1. `GET /api/v1/doctors` Cache Response-Time Table (`node-cache`, 60s TTL)
+
+*(Run `GET http://localhost:5000/api/v1/doctors` in Postman against a running MongoDB instance: clear/expire or invalidate cache via `PATCH /api/v1/doctors/:id` before each `MISS`, then run the cached `HIT` requests, and record your observed Postman response times below.)*
+
+| Run | `X-Cache: MISS` (MongoDB, ms) | `X-Cache: HIT` (`node-cache`, ms) |
+| --- | --- | --- |
+| 1 | `<record from Postman>` | `<record from Postman>` |
+| 2 | `<record from Postman>` | `<record from Postman>` |
+| 3 | `<record from Postman>` | `<record from Postman>` |
+| **Average** | **`<avg MISS ms>`** | **`<avg HIT ms>`** |
+
+**Interpretation:** Cached `HIT` responses are served directly from process RAM via `node-cache` in sub-millisecond/minimal overhead, avoiding the network round-trip, query execution, and BSON deserialization cost of fetching doctors from MongoDB on every `MISS`.
+
+### 2. Scaling Analysis (3 Instances Behind a Load Balancer)
+
+Running 3 Node.js instances behind a load balancer breaks all three in-process mechanisms: `node-cache` becomes inconsistent because `PATCH /api/v1/doctors/:id` invalidates only the single instance's RAM while the other 2 instances serve stale availability; the in-process `EventEmitter` risks losing pending 2-second SMS reminders if an instance crashes or restarts and cannot distribute background jobs across workers; and the `Appointment.findOne` clash check suffers a race condition when two patients book the same slot on different instances at the exact same moment. To keep the API horizontally scalable and follow **stateless service design**, replace `node-cache` with a shared external **Redis** cache, replace the local `EventEmitter` with a durable message queue (**BullMQ/Redis** or **RabbitMQ/SQS**), and enforce slot uniqueness at the database layer using MongoDB's unique compound index (`{ doctorId: 1, date: 1, timeSlot: 1 }` with `11000` → `409`) or transactions so no shared mutable state lives inside any API instance.
+
