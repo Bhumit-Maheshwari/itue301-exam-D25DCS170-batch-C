@@ -41,7 +41,7 @@ export default function App() {
                     <Suspense
                       fallback={
                         <div className="loading-state" role="status">
-                          Loading Doctor Panel...
+                          Loading doctor tools…
                         </div>
                       }
                     >

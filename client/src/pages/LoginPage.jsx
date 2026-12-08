@@ -33,7 +33,11 @@ export default function LoginPage() {
         throw new Error(data.message || `Login failed (HTTP ${res.status})`);
       }
 
-      const loggedUser = data.user || { email, role: data.role || 'patient', name: data.name || email };
+      const loggedUser = data.user || {
+        email,
+        role: data.role || 'patient',
+        name: data.name || email,
+      };
       login(loggedUser, data.token);
       navigate(loggedUser.role === 'doctor' ? '/doctor' : '/book');
     } catch (err) {
@@ -41,15 +45,6 @@ export default function LoginPage() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleDemoLogin = (demoRole) => {
-    const demoUser =
-      demoRole === 'doctor'
-        ? { _id: 'demo-doc-user', name: 'Dr. Ananya Sharma', email: 'ananya@medislot.in', role: 'doctor' }
-        : { _id: 'demo-pat-user', name: 'Aarav Mehta', email: 'aarav@medislot.in', role: 'patient' };
-    login(demoUser, `demo-token-${demoRole}`);
-    navigate(demoRole === 'doctor' ? '/doctor' : '/book');
   };
 
   return (
@@ -93,26 +88,6 @@ export default function LoginPage() {
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
-
-        <div className="demo-box">
-          <p className="demo-title">Offline UI Preview (when backend is not running)</p>
-          <div className="demo-actions">
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => handleDemoLogin('patient')}
-            >
-              Demo Patient Login
-            </button>
-            <button
-              type="button"
-              className="btn btn-outline btn-sm"
-              onClick={() => handleDemoLogin('doctor')}
-            >
-              Demo Doctor Login
-            </button>
-          </div>
-        </div>
       </div>
     </section>
   );

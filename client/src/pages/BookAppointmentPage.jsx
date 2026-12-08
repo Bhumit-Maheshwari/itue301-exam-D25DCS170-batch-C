@@ -1,27 +1,19 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import {
-  ALLOWED_TIME_SLOTS,
-  API_BASE,
-  DEMO_DOCTORS,
-  calculatePayableFee,
-  getDemoAppointments,
-  isDemoToken,
-  saveDemoAppointments,
-} from '../utils/api';
+import { ALLOWED_TIME_SLOTS, API_BASE, calculatePayableFee } from '../utils/api';
 
 function getTodayISO() {
   return new Date().toISOString().slice(0, 10);
 }
 
 export default function BookAppointmentPage() {
-  const { token, user } = useAuth();
+  const { token, logout } = useAuth();
   const navigate = useNavigate();
 
   const [doctors, setDoctors] = useState([]);
   const [loadingDoctors, setLoadingDoctors] = useState(true);
-  const [doctorLoadNotice, setDoctorLoadNotice] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const [selectedDoctorId, setSelectedDoctorId] = useState('');
   const [date, setDate] = useState(getTodayISO);
@@ -30,34 +22,32 @@ export default function BookAppointmentPage() {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [bookedAppointmentNo, setBookedAppointmentNo] = useState('');
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadDoctors() {
       setLoadingDoctors(true);
-      setDoctorLoadNotice('');
-
-      if (isDemoToken(token)) {
-        if (!cancelled) {
-          setDoctors(DEMO_DOCTORS);
-          setSelectedDoctorId(DEMO_DOCTORS[0]?._id || '');
-          setDoctorLoadNotice('Showing demo doctor directory (offline preview mode).');
-          setLoadingDoctors(false);
-        }
-        return;
-      }
+      setLoadError('');
 
       try {
         const res = await fetch(`${API_BASE}/api/v1/doctors`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
+
+        if (res.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
+        }
+
         if (!res.ok) {
           throw new Error(`Failed to load doctors (HTTP ${res.status})`);
         }
+
         const data = await res.json();
-        const list = Array.isArray(data) ? data : data.doctors || [];
+        const list = Array.isArray(data) ? data : data.doctors || data.data || [];
         if (!cancelled) {
           setDoctors(list);
           if (list.length > 0) {
@@ -66,11 +56,7 @@ export default function BookAppointmentPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setDoctors(DEMO_DOCTORS);
-          setSelectedDoctorId(DEMO_DOCTORS[0]?._id || '');
-          setDoctorLoadNotice(
-            `Could not reach GET /api/v1/doctors (${err.message}). Loaded sample doctors so you can preview the form.`
-          );
+          setLoadError(err.message || 'Unable to load doctors. Please try again.');
         }
       } finally {
         if (!cancelled) {
@@ -83,7 +69,7 @@ export default function BookAppointmentPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, logout, navigate]);
 
   // Derived directly during render from selected doctor and visitType (not stored in state)
   const selectedDoctor = doctors.find((doc) => doc._id === selectedDoctorId) || null;
@@ -94,7 +80,7 @@ export default function BookAppointmentPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
-    setSuccessMsg('');
+    setBookedAppointmentNo('');
 
     if (!selectedDoctor) {
       setError('Please select a doctor.');
@@ -102,25 +88,6 @@ export default function BookAppointmentPage() {
     }
 
     setSubmitting(true);
-
-    if (isDemoToken(token)) {
-      const existing = getDemoAppointments();
-      const nextNo = `MS-${1001 + existing.length}`;
-      const newAppt = {
-        appointmentNo: nextNo,
-        doctorName: selectedDoctor.name,
-        patientName: user?.name || 'Demo Patient',
-        date,
-        timeSlot,
-        visitType,
-        status: 'booked',
-        fee: payableFee,
-      };
-      saveDemoAppointments([newAppt, ...existing]);
-      setSuccessMsg(`Appointment ${nextNo} booked with ${selectedDoctor.name} for ₹${payableFee}.`);
-      setSubmitting(false);
-      return;
-    }
 
     try {
       const res = await fetch(`${API_BASE}/api/v1/appointments`, {
@@ -137,14 +104,19 @@ export default function BookAppointmentPage() {
         }),
       });
 
+      if (res.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.message || `Booking failed (HTTP ${res.status})`);
       }
 
-      const apptNo = data.appointment?.appointmentNo || data.appointmentNo || 'Confirmed';
-      setSuccessMsg(`Appointment ${apptNo} booked successfully! Redirecting...`);
-      setTimeout(() => navigate('/my-appointments'), 900);
+      const apptNo = data.appointment?.appointmentNo || data.appointmentNo || data.data?.appointmentNo;
+      setBookedAppointmentNo(apptNo || 'Confirmed');
     } catch (err) {
       setError(err.message || 'Could not create appointment.');
     } finally {
@@ -166,23 +138,25 @@ export default function BookAppointmentPage() {
           <div className="loading-state" role="status">
             Loading available doctors...
           </div>
+        ) : loadError ? (
+          <div className="alert alert-error" role="alert">
+            {loadError}
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="form-stack">
-            {doctorLoadNotice && (
-              <div className="alert alert-info" role="status">
-                {doctorLoadNotice}
-              </div>
-            )}
-
             {error && (
               <div className="alert alert-error" role="alert">
                 {error}
               </div>
             )}
 
-            {successMsg && (
+            {bookedAppointmentNo && (
               <div className="alert alert-success" role="status">
-                {successMsg}
+                Appointment booked! Your appointment number is{' '}
+                <strong>{bookedAppointmentNo}</strong>.{' '}
+                <Link to="/my-appointments" className="inline-link">
+                  View My Appointments
+                </Link>
               </div>
             )}
 
@@ -268,7 +242,11 @@ export default function BookAppointmentPage() {
               )}
             </div>
 
-            <button type="submit" className="btn btn-primary" disabled={submitting || !selectedDoctor}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={submitting || !selectedDoctor}
+            >
               {submitting ? 'Booking...' : 'Confirm Booking'}
             </button>
           </form>

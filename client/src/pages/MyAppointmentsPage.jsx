@@ -1,19 +1,30 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AppointmentCard from '../components/AppointmentCard';
 import { useAuth } from '../context/AuthContext';
-import {
-  API_BASE,
-  getDemoAppointments,
-  isDemoToken,
-  saveDemoAppointments,
-} from '../utils/api';
+import { API_BASE } from '../utils/api';
+
+const STATUS_OPTIONS = [
+  'All',
+  'booked',
+  'checked-in',
+  'in-consultation',
+  'completed',
+  'cancelled',
+];
+
+const VISIT_TYPE_OPTIONS = ['All', 'in-person', 'video'];
 
 export default function MyAppointmentsPage() {
-  const { token } = useAuth();
+  const { token, logout } = useAuth();
+  const navigate = useNavigate();
+
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [visitTypeFilter, setVisitTypeFilter] = useState('All');
 
   useEffect(() => {
     let cancelled = false;
@@ -22,29 +33,29 @@ export default function MyAppointmentsPage() {
       setLoading(true);
       setError('');
 
-      if (isDemoToken(token)) {
-        if (!cancelled) {
-          setAppointments(getDemoAppointments());
-          setLoading(false);
-        }
-        return;
-      }
-
       try {
         const res = await fetch(`${API_BASE}/api/v1/appointments/my`, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          throw new Error(data.message || `Failed to load appointments (HTTP ${res.status})`);
+
+        if (res.status === 401) {
+          logout();
+          navigate('/', { replace: true });
+          return;
         }
-        const list = Array.isArray(data) ? data : data.appointments || [];
+
+        if (!res.ok) {
+          throw new Error('Request failed');
+        }
+
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : data.appointments || data.data || [];
         if (!cancelled) {
           setAppointments(list);
         }
-      } catch (err) {
+      } catch {
         if (!cancelled) {
-          setError(err.message || 'Unable to load appointments.');
+          setError('Unable to load your appointments. Please try again.');
         }
       } finally {
         if (!cancelled) {
@@ -57,39 +68,59 @@ export default function MyAppointmentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [token, logout, navigate]);
 
   const handleCancel = async (appointmentNo) => {
     setError('');
 
-    if (isDemoToken(token)) {
-      const updated = appointments.map((appt) =>
-        appt.appointmentNo === appointmentNo ? { ...appt, status: 'cancelled' } : appt
-      );
-      setAppointments(updated);
-      saveDemoAppointments(updated);
-      return;
-    }
+    const target = appointments.find((appt) => appt.appointmentNo === appointmentNo);
+    const id = target?._id || appointmentNo;
 
     try {
-      const res = await fetch(`${API_BASE}/api/v1/appointments/${appointmentNo}/cancel`, {
+      const res = await fetch(`${API_BASE}/api/v1/appointments/${id}/cancel`, {
         method: 'PATCH',
         headers: { Authorization: `Bearer ${token}` },
       });
+
+      if (res.status === 401) {
+        logout();
+        navigate('/', { replace: true });
+        return;
+      }
+
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         throw new Error(data.message || `Cancel failed (HTTP ${res.status})`);
       }
 
+      const updated = data.appointment || data.data || data;
+
       setAppointments((prev) =>
-        prev.map((appt) =>
-          appt.appointmentNo === appointmentNo ? { ...appt, status: 'cancelled' } : appt
-        )
+        prev.map((appt) => {
+          if (appt._id === updated._id || appt.appointmentNo === appointmentNo) {
+            return {
+              ...appt,
+              ...updated,
+              doctorName:
+                updated.doctorName ||
+                updated.doctorId?.name ||
+                appt.doctorName ||
+                appt.doctorId?.name,
+            };
+          }
+          return appt;
+        })
       );
     } catch (err) {
       setError(err.message || 'Could not cancel appointment.');
     }
   };
+
+  const filteredAppointments = appointments.filter(
+    (a) =>
+      (statusFilter === 'All' || a.status === statusFilter) &&
+      (visitTypeFilter === 'All' || a.visitType === visitTypeFilter)
+  );
 
   return (
     <section className="page-container">
@@ -101,6 +132,38 @@ export default function MyAppointmentsPage() {
         <Link to="/book" className="btn btn-primary">
           + New Booking
         </Link>
+      </div>
+
+      <div className="card filters-bar">
+        <label className="field filter-field">
+          <span>Status</span>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
+          >
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="field filter-field">
+          <span>Visit Type</span>
+          <select
+            value={visitTypeFilter}
+            onChange={(e) => setVisitTypeFilter(e.target.value)}
+            aria-label="Filter by visit type"
+          >
+            {VISIT_TYPE_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {error && (
@@ -120,9 +183,13 @@ export default function MyAppointmentsPage() {
             Book your first appointment
           </Link>
         </div>
+      ) : filteredAppointments.length === 0 ? (
+        <div className="card empty-state">
+          <p>No appointments match the selected filters.</p>
+        </div>
       ) : (
         <div className="appointments-grid">
-          {appointments.map((appt) => (
+          {filteredAppointments.map((appt) => (
             <AppointmentCard
               key={appt._id || appt.appointmentNo}
               appointmentNo={appt.appointmentNo}
