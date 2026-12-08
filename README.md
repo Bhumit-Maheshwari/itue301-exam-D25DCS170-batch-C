@@ -63,8 +63,10 @@ AWDF_PrExam/
    *(or `node server.js`)*
 
 ### Seeded Credentials
-- **Patient:** `patient@medislot.in` / `Patient@123`
-- **Doctor:** `doctor@medislot.in` / `Doctor@123`
+- **Patient 1:** `patient@medislot.in` / `Patient@123`
+- **Patient 2:** `patient2@medislot.in` / `Patient@123`
+- **Doctor 1:** `doctor@medislot.in` / `Doctor@123`
+- **Doctor 2:** `doctor2@medislot.in` / `Doctor@123`
 - **Admin:** `admin@medislot.in` / `Admin@123`
 
 ---
