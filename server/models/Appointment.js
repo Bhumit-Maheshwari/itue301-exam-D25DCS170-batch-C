@@ -72,7 +72,9 @@ appointmentSchema.index(
   { doctorId: 1, date: 1, timeSlot: 1 },
   {
     unique: true,
-    partialFilterExpression: { status: { $ne: 'cancelled' } },
+    partialFilterExpression: {
+      status: { $in: ['booked', 'checked-in', 'in-consultation', 'completed'] },
+    },
   }
 );
 

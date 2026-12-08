@@ -147,6 +147,8 @@ async function seed() {
     ]);
   }
 
+  await Appointment.syncIndexes();
+
   console.log('Seed completed successfully:');
   console.log('  Doctors seeded:', doctorDocs.length);
   console.log('  Patient 1 -> patient@medislot.in  / Patient@123');
